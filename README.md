@@ -25,11 +25,13 @@ Please contact `aalqiam@purdue.edu` for any questions.
 HARP was tested using the following setup:
 - Rocky Linux 9.6 machine
 - Python 3.13
-- `torch==2.15.0+cu132` (PyTorch 2.16 does not work with `torch_geometric==2.8.1`)
+- `torch==2.13.0+cu129` (PyTorch 2.16 does not work with `torch_geometric==2.8.1`)
 - Check the rest in requirements.txt
 - **Update (networkx)**: topology files now store links under `"edges"` instead of `"links"`, as networkx 3.6+ expects. In your own older files, rename that key.
 ### Required Libraries
-1. Please follow this [link](https://pytorch.org/get-started/locally/) to install a version of PyTorch that fits your environment (CPU/GPU).
+1. Install PyTorch 2.13. For GPUs whose driver supports CUDA 12.9 or newer, use:
+   `pip3 install torch==2.13.0 --index-url https://download.pytorch.org/whl/cu129`
+   - For other setups (e.g., CPU), follow this [link](https://pytorch.org/get-started/locally/).
 2. Install the required Python packages as listed in the requirements.txt. Use:
    `pip3 install -r requirements.txt`
 3. Follow [Gurobi Website](https://www.gurobi.com/) to install and setup Gurobi Optimizer.
