@@ -1,7 +1,9 @@
 traffic_matrices/
 results/
+models/
 topologies/
 pairs/
 __pycache__/
 *pkl
 tests/
+gurobi.lic

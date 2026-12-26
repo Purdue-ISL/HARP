@@ -111,7 +111,12 @@ def validate(model, props, val_ds, val_dl):
         with tqdm(val_dl) as vals:
             for i, inputs in enumerate(vals):
                 node_features, capacities, tms, tms_pred, opt = inputs
-                                    
+                
+                # If the topology does not change across examples/snapshots (static topology), just take the first example
+                if not props.dynamic:
+                    node_features = node_features[:1]
+                    capacities = capacities[:1]
+                    
                 node_features = node_features.to(device=props.device)
                 capacities = capacities.to(device=props.device)
                 tms = tms.to(device=props.device)
@@ -132,7 +137,7 @@ def validate(model, props, val_ds, val_dl):
                             val_ds.padded_edge_ids_per_path,
                             tms, tms, val_ds.edges_to_paths, val_ds.edge_ids_dict_tensor, val_ds.original_pos_edge_ids_dict_tensor)
                     
-                val_loss, value_loss_value = loss_mlu(predicted, opt)
-                val_norm_mlu.append(value_loss_value)
+                # One value per snapshot, so a smaller last batch does not count more in the average
+                val_norm_mlu += [loss_mlu(predicted[[j]], opt[[j]])[1] for j in range(len(opt))]
     
     return val_norm_mlu

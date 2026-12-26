@@ -22,6 +22,7 @@ ARCH_KEYS = ["num_gnn_layers", "num_transformer_layers", "num_heads",
 props = parse_args(sys.argv[1:])
 props.device = device
 props_geant = copy.deepcopy(props)
+model_path = f"models/HARP_{props.topo}_pred_{props.pred}_{props.num_paths_per_pair}sp.pkl"
 
 if props.dtype.lower() == "float32":
     props.dtype = torch.float32
@@ -38,6 +39,7 @@ n_epochs = props.epochs
 
     
 if props.mode.lower() == "train":
+    os.makedirs("models", exist_ok=True)
     torch.manual_seed(props.seed)
     if props.num_for_loops is None:
         props.num_for_loops = 3
@@ -69,7 +71,7 @@ if props.mode.lower() == "train":
 
 
     ds_list, dl_list = create_dataloaders(props, batch_size, training = True, shuffle = True)
-    val_ds_list, val_dl_list = create_dataloaders(props, 1, training = False, shuffle = False)
+    val_ds_list, val_dl_list = create_dataloaders(props, batch_size, training = False, shuffle = False)
     
     
     # Train harp for #n_epochs, and keep the model of the epoch with the best validation loss
@@ -102,7 +104,7 @@ if props.mode.lower() == "train":
         if val_loss < best_val_loss:
             best_val_loss = val_loss
             torch.save({"config": {key: getattr(props, key) for key in ARCH_KEYS}, "state_dict": model.state_dict()},
-                       f'HARP_{props.topo}_pred_{props.pred}_{props.num_paths_per_pair}sp.pkl')
+                       model_path)
             print(f"Saved the model of epoch {epoch+1}. Average over validation clusters: {round(val_loss, 5)}")
         
 elif props.mode.lower() == "test": #test
@@ -116,7 +118,7 @@ elif props.mode.lower() == "test": #test
     move_to_device(test_dataset.edge_ids_dict_tensor, props.device)
     move_to_device(test_dataset.original_pos_edge_ids_dict_tensor, props.device)
     # Load the model. The saved architecture overrides the command-line arguments.
-    ckpt = torch.load(f'HARP_{props.topo}_pred_{props.pred}_{props.num_paths_per_pair}sp.pkl', map_location=device, weights_only=True)
+    ckpt = torch.load(model_path, map_location=device, weights_only=True)
     for key, value in ckpt["config"].items():
         if key == "num_for_loops" and props.num_for_loops is not None:
             continue

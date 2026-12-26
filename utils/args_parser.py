@@ -9,7 +9,7 @@ def add_default_args(parser):
     parser.add_argument('--mode', type=str.lower, choices=["train", "test"], default="train", help="Mode of operation: 'train', 'test'. Default is 'train'.")
     parser.add_argument("--epochs", type=int, default=1, help="Number of training epochs. Default is 1.")
     parser.add_argument("--lr", type=float, default=0.001, help="Learning rate for the optimizer. Default is 0.001.")
-    parser.add_argument("--batch_size", type=int, default=1, help="Batch size for training. Default is 1.")
+    parser.add_argument("--batch_size", type=int, default=1, help="Batch size for training and validation. Default is 1.")
     parser.add_argument("--num_workers", type=int, default=4, help="Number of background processes that read snapshots. 0 reads them in the main process. Default is 4.")
     parser.add_argument("--seed", type=int, default=0, help="Seed for the initial weights and the order of the training batches. Default is 0.")
     parser.add_argument("--num_paths_per_pair", type=int, default=8, help="Number of paths per pair of nodes. Default is 8.")

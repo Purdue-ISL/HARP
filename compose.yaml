@@ -1,0 +1,14 @@
+services:
+  harp:
+    image: aalqiam/harp:cu129
+    gpus: all
+    shm_size: 2g
+    volumes:
+      - ./manifest:/app/manifest
+      - ./prepare_abilene:/app/prepare_abilene
+      - ./traffic_matrices:/app/traffic_matrices
+      - ./pairs:/app/pairs
+      - ./results:/app/results
+      - ./topologies:/app/topologies
+      - ./models:/app/models
+      - ./gurobi.lic:/opt/gurobi/gurobi.lic:ro

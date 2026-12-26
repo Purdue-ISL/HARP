@@ -36,6 +36,19 @@ HARP was tested using the following setup:
    `pip3 install -r requirements.txt`
 3. Follow [Gurobi Website](https://www.gurobi.com/) to install and setup Gurobi Optimizer.
       
+### Or Use Docker
+Don't want to install all of this? Our [Docker image](https://hub.docker.com/r/aalqiam/harp) has everything except your data and your Gurobi license.
+
+1. Install [Docker](https://docs.docker.com/get-started/get-docker/). To use a GPU, you also need an NVIDIA driver that supports CUDA 12.9 or newer and, on Linux, the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). No GPU? Delete the `gpus: all` line in `compose.yaml`.
+2. Clone this repository, and run `docker compose pull` inside it.
+3. Put your `gurobi.lic` in the same folder. It must be a [WLS license](https://license.gurobi.com) (free for academics), because other licenses don't work inside containers. No license? Delete the `gurobi.lic` line in `compose.yaml`. Gurobi then only solves small topologies, such as Abilene.
+4. Put `docker compose run --rm harp` before any command in this README. For example:
+   - ``docker compose run --rm harp python3 frameworks/gurobi_mlu.py --num_paths_per_pair 8 --opt_start_idx 0 --opt_end_idx 1 --topo abilene --framework gurobi``
+   - If a command starts with `cd some_folder`, use `docker compose run --rm -w /app/some_folder harp` instead. For example:
+     - ``docker compose run --rm -w /app/traffic_matrices harp python3 esm_predictor.py geant``
+
+Your datasets, results, and models stay in the usual folders on your machine. If you change the code, build your own image with `docker build -t aalqiam/harp:cu129 .`
+
 ### How to Use HARP
 - In the `manifest` folder, The user should provide a `txt` file that holds the topology name and describes at every time step the **topology_file.json**,**set_of_pairs_file.pkl**,**traffic_matrix.pkl** file that will be read at that time step. For every timestep, a corresponding file of these three should exist in the `topologies`, `pairs`, and `traffic_matrices` folders inside a directory with the topology name. 
 - For details on the data format, please check [Data Format](#data-format)
@@ -47,7 +60,7 @@ HARP was tested using the following setup:
    - ``python3 run_harp.py --topo TopoName --mode train --epochs 100 --batch_size 32 --lr 0.001 --num_paths_per_pair 8 --num_transformer_layers 2 --num_gnn_layers 3 --num_mlp1_hidden_layers 2 --num_mlp2_hidden_layers 2 --num_for_loops 3 --train_clusters 0 1 2 3 --train_start_indices 0 0 0 0 --train_end_indices 200 200 200 200 --val_clusters 4 5 --val_start_indices 0 0 --val_end_indices 90 90 --framework harp --pred 0 --dynamic 1``
    - ``python3 run_harp.py --topo abilene --mode train --epochs 100 --lr 0.007 --batch_size 32 --num_paths_per_pair 8 --num_transformer_layers 2 --num_gnn_layers 3 --num_mlp1_hidden_layers 1 --num_mlp2_hidden_layers 1 --num_for_loops 3  --train_clusters 0 --train_start_indices 0 --train_end_indices 12096 --val_clusters 0 --val_start_indices 12096 --val_end_indices 14112 --framework harp --pred 0 --dynamic 0``
    - ``python3 run_harp.py --topo kdl --mode train --epochs 100 --lr 0.007 --batch_size 8 --num_paths_per_pair 4 --num_transformer_layers 1 --num_gnn_layers 1 --num_mlp1_hidden_layers 1 --num_mlp2_hidden_layers 1 --num_for_loops 3  --train_clusters 0 --train_start_indices 0 --train_end_indices 170 --val_clusters 0 --val_start_indices 170 --val_end_indices 200 --framework harp --pred 0 --dynamic 0``
-   - The model of the epoch with the best average validation loss is saved. Every validation cluster counts equally.
+   - The model of the epoch with the best average validation loss is saved in `models/`. Every validation cluster counts equally.
 
 - To test, run (for example):
    - ``python3 run_harp.py --topo TopoName --mode test --num_paths_per_pair 8 --num_for_loops 14  --test_cluster 6 --test_start_idx 0 --test_end_idx 150 --framework harp --pred 0 --dynamic 1``
