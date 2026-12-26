@@ -9,6 +9,9 @@ if props.topo == "geant":
 elif props.topo == "abilene":
     num_edges = 15
 
+# If not given, testing uses the number of RAUs saved with the model
+num_for_loops = [] if props.num_for_loops is None else ["--num_for_loops", f"{props.num_for_loops}"]
+
 for i in range(num_edges):
     subprocess.run(["python3", "frameworks/gurobi_mlu.py", "--topo", f"{props.topo}", 
                 "--num_paths_per_pair", f"{props.num_paths_per_pair}",
@@ -24,5 +27,8 @@ for i in range(num_edges):
                 "--test_end_idx", f"{props.test_end_idx}",
                 "--test_cluster", f"{props.test_cluster}",
                 "--pred", f"{props.pred}",
-                "--num_for_loops", f"{props.num_for_loops}",
+                *num_for_loops,
+                "--pred_type", f"{props.pred_type}",
+                "--dtype", f"{props.dtype}",
+                "--dynamic", f"{props.dynamic}",
                 ])

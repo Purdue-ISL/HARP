@@ -23,39 +23,36 @@ series = {ACM SIGCOMM '24}
 Please contact `aalqiam@purdue.edu` for any questions.
 ### Environment Used
 HARP was tested using the following setup:
-- Ubuntu 22.04 machine
-- Python 3.10.6
-- `torch==2.1.0+cu121`
-- `torch-scatter==2.1.2`
+- Rocky Linux 9.6 machine
+- Python 3.13
+- `torch==2.15.0+cu132` (PyTorch 2.16 does not work with `torch_geometric==2.8.1`)
 - Check the rest in requirements.txt
+- **Update (networkx)**: topology files now store links under `"edges"` instead of `"links"`, as networkx 3.6+ expects. In your own older files, rename that key.
 ### Required Libraries
-1. Install the required Python packages as listed in the requirements.txt. Use:
+1. Please follow this [link](https://pytorch.org/get-started/locally/) to install a version of PyTorch that fits your environment (CPU/GPU).
+2. Install the required Python packages as listed in the requirements.txt. Use:
    `pip3 install -r requirements.txt`
-2. Please follow this [link](https://pytorch.org/get-started/locally/) to install a version of PyTorch that fits your environment (CPU/GPU).
-3. Identify and copy the link of a suitable [URL](https://data.pyg.org/whl/) depending on PyTorch and CUDA/CPU versions installed in the previous step. Then, run:
-   - `pip install --no-index torch-scatter -f [URL]`
-4. Follow [Gurobi Website](https://www.gurobi.com/) to install and setup Gurobi Optimizer.
+3. Follow [Gurobi Website](https://www.gurobi.com/) to install and setup Gurobi Optimizer.
       
 ### How to Use HARP
 - In the `manifest` folder, The user should provide a `txt` file that holds the topology name and describes at every time step the **topology_file.json**,**set_of_pairs_file.pkl**,**traffic_matrix.pkl** file that will be read at that time step. For every timestep, a corresponding file of these three should exist in the `topologies`, `pairs`, and `traffic_matrices` folders inside a directory with the topology name. 
 - For details on the data format, please check [Data Format](#data-format)
 - To compute optimal values and cluterize your dataset, run:
-   - ``python3 frameworks/gurobi_mlu.py --num_paths_per_pair 15 --opt_start_idx 0 --opt_end_idx 2000 --topo TopoName --framework gurobi``
+   - ``python3 frameworks/gurobi_mlu.py --num_paths_per_pair 8 --opt_start_idx 0 --opt_end_idx 2000 --topo TopoName --framework gurobi``
    - Please refer to our paper to check the definition of a "cluster" in this context.
 
  - To train, run (for example):
    - ``python3 run_harp.py --topo TopoName --mode train --epochs 100 --batch_size 32 --lr 0.001 --num_paths_per_pair 8 --num_transformer_layers 2 --num_gnn_layers 3 --num_mlp1_hidden_layers 2 --num_mlp2_hidden_layers 2 --num_for_loops 3 --train_clusters 0 1 2 3 --train_start_indices 0 0 0 0 --train_end_indices 200 200 200 200 --val_clusters 4 5 --val_start_indices 0 0 --val_end_indices 90 90 --framework harp --pred 0 --dynamic 1``
-   - 
    - ``python3 run_harp.py --topo abilene --mode train --epochs 100 --lr 0.007 --batch_size 32 --num_paths_per_pair 8 --num_transformer_layers 2 --num_gnn_layers 3 --num_mlp1_hidden_layers 1 --num_mlp2_hidden_layers 1 --num_for_loops 3  --train_clusters 0 --train_start_indices 0 --train_end_indices 12096 --val_clusters 0 --val_start_indices 12096 --val_end_indices 14112 --framework harp --pred 0 --dynamic 0``
-   - 
    - ``python3 run_harp.py --topo kdl --mode train --epochs 100 --lr 0.007 --batch_size 8 --num_paths_per_pair 4 --num_transformer_layers 1 --num_gnn_layers 1 --num_mlp1_hidden_layers 1 --num_mlp2_hidden_layers 1 --num_for_loops 3  --train_clusters 0 --train_start_indices 0 --train_end_indices 170 --val_clusters 0 --val_start_indices 170 --val_end_indices 200 --framework harp --pred 0 --dynamic 0``
+   - The model of the epoch with the best average validation loss is saved. Every validation cluster counts equally.
 
-- 
 - To test, run (for example):
-   - ``python3 run_harp.py --topo TopoName --mode test --num_paths_per_pair 15 --num_for_loops 14  --test_cluster 6 --test_start_idx 0 --test_end_idx 150 --framework harp --pred 0 --dynamic 1``
+   - ``python3 run_harp.py --topo TopoName --mode test --num_paths_per_pair 8 --num_for_loops 14  --test_cluster 6 --test_start_idx 0 --test_end_idx 150 --framework harp --pred 0 --dynamic 1``
    - ``python3 run_harp.py --topo abilene --mode test --num_paths_per_pair 8 --num_for_loops 3  --test_cluster 0 --test_start_idx 14112 --test_end_idx 16128 --framework harp --pred 0 --dynamic 0``
-   - ``python3 run_harp.py --topo kdl --mode test --num_paths_per_pair 8 --num_for_loops 3  --test_cluster 0 --test_start_idx 200 --test_end_idx 278 --framework harp --pred 0 --dynamic 0``
+   - ``python3 run_harp.py --topo kdl --mode test --num_paths_per_pair 4 --num_for_loops 3  --test_cluster 0 --test_start_idx 200 --test_end_idx 278 --framework harp --pred 0 --dynamic 0``
    - Note that only one cluster is allowed per testing mode run.
+   - Use the same `--num_paths_per_pair` for computing optimal values, training, and testing.
 - For further explanation on command line arguments, see [Command Line Arguments Explanation](#command-line-arguments-explanation)
 
 ### Working with Public Datasets (Abilene and GEANT):
@@ -76,11 +73,11 @@ HARP was tested using the following setup:
 - By default, HARP trains over ground truth matrices.
 - Running HARP with ``--pred 1`` trains it over predicted matrices rather than ground truth matrices.
 - An ESM (Exponential Smoothing) predictor is provided in `traffic_matrices` directory.
-  - To use it, run: `python3 esm_predictor.py TopoName`
+  - To use it, run: `cd traffic_matrices && python3 esm_predictor.py TopoName`
 - Provide the predicted traffic matrices using a predictor of your choice, then put them inside the `traffic_matrices` directory inside a folder named `TopoName_PredType`.
-  - For example, for the GEANT dataset, original matrices will be under the `GEANT` directory whereas predicted matrices will be under the `GEANT_PredType` directory.
+  - For example, for the GEANT dataset, original matrices will be under the `geant` directory whereas predicted matrices will be under the `geant_PredType` directory (e.g., `geant_esm`).
   - Make sure that at every time step, the predicted matrix corresponds to the ground truth matrix at that time step.
-     - For example: t100.pkl in the `GEANT` and the `GEANT_PredType` folders correspond to each other.
+     - For example: t100.pkl in the `geant` and the `geant_PredType` folders correspond to each other.
  
  - You can specify ``--pred_type`` (default: `esm`) to indicate the predictor type if you manage multiple predicted datasets.
 
@@ -101,6 +98,8 @@ HARP was tested using the following setup:
      - Put it inside `topologies/paths_dict` and name it: *TopoName*\_*K*\_paths_dict_cluster_*NumCluster*.pkl
         - For example: abilene_8_paths_dict_cluster_0.pkl
      - Make sure all pairs have the same number of paths (replicate if needed).
+     - List the pairs in the same order as in the set of pairs file.
+     - If HARP or Gurobi already ran on this cluster, also delete its files in `topologies/paths` and `topologies/padded_edge_ids_per_path`. Otherwise, they still describe the old paths.
 
 ### Command Line Arguments Explanation
 
@@ -108,9 +107,11 @@ HARP was tested using the following setup:
 |--------------|------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
 | framework    | Determines the framework that solves the problem [harp, gurobi].       |                                                                                                                                                                                                                      |
 | num_heads    | Number of transformer attention heads [int].                           | By default, it is equal to the number of GNN layers.                                                                                                                                                                 |
-| num_for_loops| Determines HARP's Number of RAUs.                                      |                                                                                                                                                                                                                      |
+| num_for_loops| Determines HARP's Number of RAUs.                                      | Default: 3 in training. In testing, the number the model was trained with, unless you give another one. |
 | dynamic      | If your topology varies across snapshots, set it to `1`. If it is static, set it to `0`. | In our paper, the AnonNet network is dynamic.<br>GEANT, Abilene, and KDL networks are static.<br>**This CLA is useful to save GPU memory when training for a (static) topology that does not change across snapshots**.|
-| dtype        | Determines the `dtype` of HARP and its data [float32, float16] corresponding to [torch.float32, torch.bfloat16]. | The default is float32.                                                                                                                                                                                              |
+| dtype        | Precision of HARP's computations [float32, float16]. `float16` uses mixed precision (`torch.autocast` with `torch.bfloat16`). | Default: `float32`.<br>With `float16`, the weights, the data, and the reported MLUs stay in float32. It saves GPU memory and time on large topologies such as KDL. |
 | checkpoint   | Enables/disables gradient checkpointing while training HARP to reduce memory footprint.         | Gradient checkpointing trades off time for memory at the level of the mini-batch. <br> Default: 0 (disabled).                                                                                                        |
-| meta_learning | Turn on/off meta learning. This is used to train HARP on geant dataset for a couple of epochs before training it on the desired dataset. | This is generally useful, but specifically when the network/dataset is highly dynamic with lots of failures, where HARP might struggle to/not converge. Meta-learning significantly improves the convergence. 
+| meta_learning | Turn on/off meta learning. This is used to train HARP on geant dataset for a couple of epochs before training it on the desired dataset. | This is generally useful, but specifically when the network/dataset is highly dynamic with lots of failures, where HARP might struggle to/not converge. Meta-learning significantly improves the convergence. |
 | pred_type    | Label for predicted TM source                                          | Default: `esm`. |
+| num_workers  | Number of background processes that read snapshots during training and validation. | Default: 4. Testing reads all snapshots into memory at the start. |
+| seed         | Seed for the initial weights and the order of the training batches.    | Default: 0. |

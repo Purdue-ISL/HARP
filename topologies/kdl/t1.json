@@ -2266,7 +2266,7 @@
             "id": 753.0
         }
     ],
-    "links": [
+    "edges": [
         {
             "weight": 1.0,
             "capacity": 10000.0,

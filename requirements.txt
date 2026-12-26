@@ -1,5 +1,7 @@
-networkx==3.0
-numpy==1.22.4
-scipy==1.8.0
-torch_geometric==2.4.0
-tqdm==4.66.1
+gurobipy==14.0.0
+networkx==3.7
+numpy==2.5.5
+pandas==3.1.2
+scipy==1.18.1
+torch_geometric==2.8.1
+tqdm==4.70.2

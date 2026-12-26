@@ -5,7 +5,6 @@ import networkx as nx
 from torch.nn.utils.rnn import pad_sequence
 import torch
 from itertools import islice
-from scipy.sparse import csr_matrix
 import pickle
 from collections import defaultdict
 
@@ -159,32 +158,19 @@ class Cluster_Info:
         try:
             paths_to_edges = torch.load(filepath, weights_only=False)
         except FileNotFoundError:
-            paths_arr = []
-            path_to_commodity = dict()
-            path_to_idx = dict()
-            cntr = 0
+            # List only the non-zero entries (path_id, edge_id): a path uses few edges, so the matrix is almost all zeros
+            row_indices = []
+            col_indices = []
+            path_id = 0
+            for paths in pij.values():
+                for path in paths:
+                    edge_ids = sorted(self.edges_map[edge] for edge in path)
+                    row_indices.extend([path_id] * len(edge_ids))
+                    col_indices.extend(edge_ids)
+                    path_id += 1
             
-            for key in pij.keys():
-                idx = 0
-                i, j = key
-                for p in pij[(i, j)]:
-                    p_ = [self.edges_map[e] for e in p]
-                    p__ = np.zeros((len(self.sp.graph.edges()),))
-                    for k in p_:
-                        p__[k] = 1
-                    paths_arr.append(p__)
-                    path_to_commodity[cntr] = (i, j)
-                    path_to_idx[cntr] = idx
-                    cntr += 1
-                    idx += 1
-                    # commodities.append((i, j))
-                
-            paths_to_edges = np.stack(paths_arr)
-            
-            paths_to_edges = csr_matrix(paths_to_edges)
-            paths_to_edges = paths_to_edges.tocoo()
-            paths_to_edges = torch.sparse_coo_tensor(np.vstack((paths_to_edges.row, paths_to_edges.col)), 
-                            torch.FloatTensor(paths_to_edges.data), torch.Size(paths_to_edges.shape))
+            indices = torch.tensor([row_indices, col_indices])
+            paths_to_edges = torch.sparse_coo_tensor(indices, torch.ones(len(col_indices)), (path_id, len(self.edges_map)))
             torch.save(paths_to_edges, filepath)
             
         return paths_to_edges

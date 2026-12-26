@@ -1,0 +1,7 @@
+traffic_matrices/
+results/
+topologies/
+pairs/
+__pycache__/
+*pkl
+tests/

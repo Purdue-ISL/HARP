@@ -40,7 +40,7 @@
             "id": 11
         }
     ],
-    "links": [
+    "edges": [
         {
             "capacity": "9.92",
             "source": 0,

@@ -1,161 +1,118 @@
+"""
+Computes the optimal MLU of every snapshot in a range of the manifest.
+
+Consecutive snapshots with the same nodes, pairs, and edges form a cluster and share their tunnels.
+Results go to results/<topo>/<K>sp/<cluster>/:
+- optimal_values.txt: one optimal MLU per line.
+- filenames.txt: the snapshot (topology, pairs, traffic matrix) of each line.
+With --failure_id, only optimal_values_failure_id_<id>.txt is written.
+"""
 import sys
-import os
+from pathlib import Path
 
-parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-sys.path.append(parent_dir)
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.append(str(ROOT))
 
-# os.chdir("../")
-
-from utils.snapshot_utils import Read_Snapshot
-from utils.cluster_utils import Cluster_Info
-from utils.args_parser import parse_args
-
-from gurobipy import GRB, Model
-import gurobipy as gp
 import numpy as np
-import sys
-import copy
-import tqdm
 from scipy.sparse import csr_matrix
+from tqdm import tqdm
 
-try:
-    os.mkdir(f"{parent_dir}/results")
-except:
-    pass
+from frameworks.mlu_solver import MLUSolver
+from utils.args_parser import parse_args
+from utils.cluster_utils import Cluster_Info
+from utils.snapshot_utils import Read_Snapshot
 
-args = sys.argv[1:]
-props = parse_args(args)
-topo = props.topo
-num_paths_per_pair = props.num_paths_per_pair
-start_index = props.opt_start_idx
-end_index = props.opt_end_idx
-
-results_path = f"{parent_dir}/results/{topo}/{num_paths_per_pair}sp"
-try:
-    os.makedirs(results_path)
-except:
-    pass
+# Snapshots with a smaller optimal MLU carry almost no traffic and are left out
+MIN_MLU = 0.01
 
 
-file_manifest = f"{parent_dir}/manifest/{props.topo}_manifest.txt"
-manifest = np.loadtxt(file_manifest, dtype="U", delimiter=",")
+class ClusterResults:
+    """The output files of one cluster."""
 
-
-num_cluster  = 0
-
-try:
-    os.mkdir(f"{results_path}/{num_cluster}")
-except:
-    pass
-
-
-topology_filename, pairs_filename, tm_filename = manifest[start_index]
-
-topology_filename = topology_filename.strip()
-pairs_filename = pairs_filename.strip()
-tm_filename = tm_filename.strip()
-
-previous_sp = Read_Snapshot(props, topology_filename, pairs_filename, tm_filename)
-current_sp = Read_Snapshot(props, topology_filename, pairs_filename, tm_filename)
-
-
-cluster_info = Cluster_Info(current_sp, props, num_cluster)
-cluster_info.pij = cluster_info.compute_ksp_paths(num_paths_per_pair, cluster_info.sp.pairs)
-cluster_info.paths_to_edges = csr_matrix(cluster_info.get_paths_to_edges_matrix(cluster_info.pij).to_dense().numpy())
-
-num_snapshots_in_cluster = 0
-
-if props.failure_id == None:
-    optimal_path = f"{results_path}/{num_cluster}/optimal_values.txt"
-    optimal_values = open(optimal_path, "w")
-
-    filenames_path = f"{results_path}/{num_cluster}/filenames.txt"
-    filenames = open(filenames_path, "w")
-
-else:
-    optimal_path = f"{results_path}/{num_cluster}/optimal_values_failure_id_{props.failure_id}.txt"
-    optimal_values = open(optimal_path, "w")
-    
-
-for i, snapshot in tqdm.tqdm(enumerate(manifest[start_index:end_index]), total=len(manifest[start_index:end_index])):
-    
-    index = start_index + i
-    topology_filename, pairs_filename, tm_filename = snapshot
-    topology_filename = topology_filename.strip()
-    pairs_filename = pairs_filename.strip()
-    tm_filename = tm_filename.strip()
-    
-    previous_sp = copy.deepcopy(current_sp)
-    current_sp = Read_Snapshot(props, topology_filename, pairs_filename, tm_filename)
-    
-    if (len(previous_sp.graph.nodes()) != len(current_sp.graph.nodes()))\
-    or (set(previous_sp.graph.nodes()) != set(current_sp.graph.nodes()))\
-    or (not np.array_equal(previous_sp.pairs, current_sp.pairs))\
-    or(len(previous_sp.graph.edges()) != len(current_sp.graph.edges())):
-        optimal_values.close()
-        filenames.close()
-        
-        if num_snapshots_in_cluster > 0:
-            num_cluster += 1
-            num_snapshots_in_cluster = 0
-        elif num_snapshots_in_cluster == 0:
-            path1 = f"{parent_dir}/topologies/paths"
-            path2 = f"{parent_dir}/topologies/paths_dict"
-            os.remove(f"{path1}/{props.topo}_{props.num_paths_per_pair}_paths_cluster_{num_cluster}.pkl")
-            os.remove(f"{path2}/{props.topo}_{props.num_paths_per_pair}_paths_dict_cluster_{num_cluster}.pkl")
-                    
-        try:
-            os.mkdir(f"{results_path}/{num_cluster}")
-        except:
-            pass
-        
-        optimal_path = f"{results_path}/{num_cluster}/optimal_values.txt"
-        optimal_values = open(optimal_path, "w")
-        filenames_path = f"{results_path}/{num_cluster}/filenames.txt"
-        filenames = open(filenames_path, "w")
-        num_pairs = current_sp.num_demands
-        cluster_info = Cluster_Info(current_sp, props, num_cluster)
-        cluster_info.pij = cluster_info.compute_ksp_paths(num_paths_per_pair, cluster_info.sp.pairs)
-        cluster_info.paths_to_edges = csr_matrix(cluster_info.get_paths_to_edges_matrix(cluster_info.pij).to_dense().numpy())
-        
-    np_tm = current_sp.tm
-    capacities = current_sp.capacities.numpy().astype(np.float64)
-    
-    #### Prepare the Gurobi model
-    mlu = Model("MLU")
-    mlu.setParam(GRB.Param.OutputFlag, 0)
-    ## Done with Gurobi model
-    
-    vars_mlu = mlu.addMVar((current_sp.num_demands, num_paths_per_pair), lb=0.0,ub=GRB.INFINITY,
-                       vtype=GRB.CONTINUOUS)
-    
-    mlu.addConstrs((vars_mlu[k, :].sum() == 1) for k in range(current_sp.num_demands))    
-    max_link_util = mlu.addVar(lb=0.0, ub=GRB.INFINITY, vtype=GRB.CONTINUOUS, name="max_link_util")
-    # # Done with Gurobi variables
-    
-    vars_mlu_tm = vars_mlu.reshape(-1, 1)*np_tm
-    commodities_on_links = cluster_info.paths_to_edges.T @ vars_mlu_tm
-    
-    capacities_constraints = []
-    for k, commodities_on_link_temp in enumerate(commodities_on_links):
-        rhs = gp.LinExpr(max_link_util*capacities[k])
-        constraint = mlu.addConstr(commodities_on_link_temp <= rhs)
-        capacities_constraints.append(constraint)
-    # Done with capacity constraints
-    
-    obj = gp.LinExpr(max_link_util)
-    model_obj = mlu.setObjective(obj, GRB.MINIMIZE)
-    mlu.optimize()
-    
-    if mlu.status == GRB.status.OPTIMAL or mlu.status == GRB.OPTIMAL:
-        if mlu.ObjVal < 0.01:
-            continue
+    def __init__(self, folder, failure_id=None):
+        folder.mkdir(parents=True, exist_ok=True)
+        self.count = 0
+        if failure_id is None:
+            self.optimal_values = open(folder / "optimal_values.txt", "w")
+            self.filenames = open(folder / "filenames.txt", "w")
         else:
-            optimal_values.write(str(round(mlu.objVal, 9))+"\n")
-            num_snapshots_in_cluster += 1
-            if props.failure_id == None:
-                filenames.write(str(topology_filename) + "," + str(pairs_filename) + "," + str(tm_filename) + "\n")
+            self.optimal_values = open(folder / f"optimal_values_failure_id_{failure_id}.txt", "w")
+            self.filenames = None
 
-optimal_values.close()
-if props.failure_id == None:
-    filenames.close()
+    def add(self, snapshot_files, mlu):
+        self.optimal_values.write(f"{round(mlu, 9)}\n")
+        if self.filenames:
+            self.filenames.write(",".join(snapshot_files) + "\n")
+        self.count += 1
+
+    def close(self):
+        self.optimal_values.close()
+        if self.filenames:
+            self.filenames.close()
+
+
+def read_manifest(path, start, end):
+    """Return one [topology, pairs, traffic matrix] list of filenames per snapshot in start:end."""
+    manifest = np.loadtxt(path, dtype="U", delimiter=",", ndmin=2)
+    if len(manifest[start:end]) == 0:
+        raise ValueError(f"No snapshots in range {start}:{end}. {path.name} has {len(manifest)} snapshots.")
+    return [[name.strip() for name in row] for row in manifest[start:end]]
+
+
+def starts_new_cluster(previous, current):
+    """Whether two consecutive snapshots differ in nodes, pairs, or edges (including their order), and so need different tunnels."""
+    return (set(previous.graph.nodes()) != set(current.graph.nodes())
+            or not np.array_equal(previous.pairs, current.pairs)
+            or list(previous.graph.edges()) != list(current.graph.edges()))
+
+
+def create_solver(props, snapshot, cluster):
+    """Compute the cluster's tunnels, or load them if cached, and build a solver for them."""
+    cluster_info = Cluster_Info(snapshot, props, cluster)
+    pij = cluster_info.compute_ksp_paths(props.num_paths_per_pair, snapshot.pairs)
+    paths_to_edges = cluster_info.get_paths_to_edges_matrix(pij).coalesce()
+    paths_to_edges = csr_matrix((paths_to_edges.values().numpy(), paths_to_edges.indices().numpy()),
+                                shape=paths_to_edges.shape)
+    return MLUSolver(paths_to_edges, props.num_paths_per_pair)
+
+
+def next_cluster(props, cluster, is_empty):
+    """
+    Return the number of the cluster that follows. A normal run reuses the number of an empty cluster, so it also
+    deletes that cluster's cached tunnels. A failure run never does: the caches belong to the normal run.
+    """
+    if not is_empty or props.failure_id is not None:
+        return cluster + 1
+    prefix = f"{props.topo}_{props.num_paths_per_pair}_paths"
+    (ROOT / "topologies/paths" / f"{prefix}_cluster_{cluster}.pkl").unlink()
+    (ROOT / "topologies/paths_dict" / f"{prefix}_dict_cluster_{cluster}.pkl").unlink()
+    return cluster
+
+
+def main(args):
+    props = parse_args(args)
+    props.framework = "gurobi"  # makes Read_Snapshot give failed links capacity 0, not HARP's 1e-4
+    results_path = ROOT / "results" / props.topo / f"{props.num_paths_per_pair}sp"
+    manifest = read_manifest(ROOT / "manifest" / f"{props.topo}_manifest.txt", props.opt_start_idx, props.opt_end_idx)
+
+    cluster = 0
+    previous = results = solver = None
+    for snapshot_files in tqdm(manifest):
+        snapshot = Read_Snapshot(props, *snapshot_files)
+        
+        if previous is None or starts_new_cluster(previous, snapshot):
+            if results:
+                results.close()
+                cluster = next_cluster(props, cluster, is_empty=results.count == 0)
+            results = ClusterResults(results_path / str(cluster), props.failure_id)
+            solver = create_solver(props, snapshot, cluster)
+        previous = snapshot
+        
+        mlu = solver.solve(snapshot.tm, snapshot.capacities.numpy().astype(np.float64))
+        if mlu is not None and mlu >= MIN_MLU:
+            results.add(snapshot_files, mlu)
+    results.close()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
