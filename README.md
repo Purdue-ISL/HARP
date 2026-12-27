@@ -37,7 +37,7 @@ HARP was tested using the following setup:
 3. Follow [Gurobi Website](https://www.gurobi.com/) to install and setup Gurobi Optimizer.
       
 ### Or Use Docker
-Don't want to install all of this? Our [Docker image](https://hub.docker.com/r/aalqiam/harp) has everything except your data and your Gurobi license.
+Don't want to install all of this? Our [Docker image](https://hub.docker.com/r/aalqiam/harp) has everything except your data and your Gurobi license. We tested it on Windows 11 (RTX 5060) and Ubuntu 24.04 (Quadro RTX 6000).
 
 1. Install [Docker](https://docs.docker.com/get-started/get-docker/). To use a GPU, you also need an NVIDIA driver that supports CUDA 12.9 or newer and, on Linux, the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). No GPU? Delete the `gpus: all` line in `compose.yaml`.
 2. Clone this repository, and run `docker compose pull` inside it.
@@ -79,9 +79,11 @@ Your datasets, results, and models stay in the usual folders on your machine. If
    - Then, run ``python3 prepare_abilene_harp.py``
    - This example should serve as a reference on how to prepare any dataset.
 - Execute `wget --content-disposition "https://app.box.com/shared/static/shzgaxnt36org6dmu9q228kzk28numue?dl=1" -P traffic_matrices/` to download GEANT traffic matrices.
+  - Then, unzip them: `unzip traffic_matrices/geant.zip -d traffic_matrices/`
   - A preprocessed copy of the GEANT dataset in the format needed by HARP is available on this [link](https://app.box.com/s/shzgaxnt36org6dmu9q228kzk28numue)
   - Update: 09/30/2024: GEANT matrices were scaled down to have the same unit as capacities.
 - Execute `wget --content-disposition "https://app.box.com/shared/static/qyq2zt160hxmmrwnt1eg792vctjmg64b?dl=1" -P traffic_matrices/` to download KDL traffic matrices.
+  - Then, unzip them: `unzip traffic_matrices/kdl.zip -d traffic_matrices/`
   - A preprocessed copy of the KDL dataset in the format needed by HARP is available on this [link](https://app.box.com/s/qyq2zt160hxmmrwnt1eg792vctjmg64b).
 
 ### Working with Predicted Matrices
