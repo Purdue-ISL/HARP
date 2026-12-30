@@ -11,4 +11,6 @@ services:
       - ./results:/app/results
       - ./topologies:/app/topologies
       - ./models:/app/models
+      - ./ray_results:/app/ray_results
+      - ./search_spaces:/app/search_spaces
       - ./gurobi.lic:/opt/gurobi/gurobi.lic:ro
