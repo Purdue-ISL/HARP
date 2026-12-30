@@ -1,3 +1,5 @@
+import torch
+
 def add_default_args(parser):
     
     # Topology arguments
@@ -39,6 +41,11 @@ def add_default_args(parser):
     parser.add_argument("--checkpoint", type=int, choices=[0, 1], default=0, help="Flag to indicate if checkpoint is used. Default is 0 (False).")
     parser.add_argument("--meta_learning", type=int, choices=[0, 1], default=0, help="Flag to indicate if meta-learning is used. Default is 0 (False).")
     
+    # Hyperparameter search arguments
+    parser.add_argument("--num_hp_trials", type=int, default=24, help="tune_harp.py: Number of hyperparameter sets to try, for each grid_search value if there are any. Default is 24. Ignored if no setting is random.")
+    parser.add_argument("--gpus_per_trial", type=float, default=0.5, help="tune_harp.py: GPU share of each trial, e.g., 0.25 runs 4 trials per GPU. Default is 0.25.")
+    parser.add_argument("--search_name", type=str, default=None, help="tune_harp.py: Name of a stopped search to continue, e.g., trial_2026-12-28_21-09-09.")
+    
     # Prediction arguments
     parser.add_argument("--pred", type=int, choices=[0, 1], default=0, help="Flag to indicate if predicted TMs are used. Default is 0 (False).")
     parser.add_argument("--pred_type", type=str, default="esm", help="Type of predicted TMs to be used. Default is 'esm'.")
@@ -59,3 +66,11 @@ def parse_args(args):
             parser.error(f"--{names[0]}, --{names[1]} and --{names[2]} need the same number of values, got {lengths}.")
         
     return args_
+
+def prepare_props(args):
+    props = parse_args(args)
+    props.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    props.dtype = {"float32": torch.float32, "float16": torch.bfloat16}[props.dtype]
+    if props.mode == "train" and props.num_for_loops is None:
+        props.num_for_loops = 3
+    return props

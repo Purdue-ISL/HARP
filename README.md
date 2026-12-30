@@ -60,15 +60,26 @@ Your datasets, results, and models stay in the usual folders on your machine. If
    - ``python3 run_harp.py --topo TopoName --mode train --epochs 100 --batch_size 32 --lr 0.001 --num_paths_per_pair 8 --num_transformer_layers 2 --num_gnn_layers 3 --num_mlp1_hidden_layers 2 --num_mlp2_hidden_layers 2 --num_for_loops 3 --train_clusters 0 1 2 3 --train_start_indices 0 0 0 0 --train_end_indices 200 200 200 200 --val_clusters 4 5 --val_start_indices 0 0 --val_end_indices 90 90 --framework harp --pred 0 --dynamic 1``
    - ``python3 run_harp.py --topo abilene --mode train --epochs 100 --lr 0.007 --batch_size 32 --num_paths_per_pair 8 --num_transformer_layers 2 --num_gnn_layers 3 --num_mlp1_hidden_layers 1 --num_mlp2_hidden_layers 1 --num_for_loops 3  --train_clusters 0 --train_start_indices 0 --train_end_indices 12096 --val_clusters 0 --val_start_indices 12096 --val_end_indices 14112 --framework harp --pred 0 --dynamic 0``
    - ``python3 run_harp.py --topo kdl --mode train --epochs 100 --lr 0.007 --batch_size 8 --num_paths_per_pair 4 --num_transformer_layers 1 --num_gnn_layers 1 --num_mlp1_hidden_layers 1 --num_mlp2_hidden_layers 1 --num_for_loops 3  --train_clusters 0 --train_start_indices 0 --train_end_indices 170 --val_clusters 0 --val_start_indices 170 --val_end_indices 200 --framework harp --pred 0 --dynamic 0``
-   - The model of the epoch with the best average validation loss is saved in `models/`. Every validation cluster counts equally.
+   - The model of the epoch with the best average validation loss is saved in `models/`, under a name that lists its hyperparameters and validation loss. Every validation cluster counts equally.
 
 - To test, run (for example):
    - ``python3 run_harp.py --topo TopoName --mode test --num_paths_per_pair 8 --num_for_loops 14  --test_cluster 6 --test_start_idx 0 --test_end_idx 150 --framework harp --pred 0 --dynamic 1``
    - ``python3 run_harp.py --topo abilene --mode test --num_paths_per_pair 8 --num_for_loops 3  --test_cluster 0 --test_start_idx 14112 --test_end_idx 16128 --framework harp --pred 0 --dynamic 0``
    - ``python3 run_harp.py --topo kdl --mode test --num_paths_per_pair 4 --num_for_loops 3  --test_cluster 0 --test_start_idx 200 --test_end_idx 278 --framework harp --pred 0 --dynamic 0``
+   - The saved model with the lowest validation loss is tested.
+   - **`--num_for_loops` is optional in testing.** By default, the number the model was trained with is used. If given, it overrides that number.
+   - Results are saved in `results/TopoName/`: every normalized MLU in `harp_values_*.txt`, and a summary in `harp_stats_*.txt`.
    - Note that only one cluster is allowed per testing mode run.
    - Use the same `--num_paths_per_pair` for computing optimal values, training, and testing.
 - For further explanation on command line arguments, see [Command Line Arguments Explanation](#command-line-arguments-explanation)
+
+### Hyperparameter Search
+- `tune_harp.py` searches for good hyperparameters with [Ray Tune](https://docs.ray.io/en/latest/tune/index.html). It tries many settings in parallel, and stops the weak ones early. For example:
+   - ``python3 tune_harp.py --topo geant --epochs 50 --num_paths_per_pair 8 --train_clusters 0 --train_start_indices 0 --train_end_indices 6464 --val_clusters 0 --val_start_indices 6464 --val_end_indices 7540 --pred 0 --dynamic 0 --num_hp_trials 24 --gpus_per_trial 0.25``
+- **What to search**: edit `search_spaces/TopoName.yaml`. Topologies without a file use `default.yaml`. The values in these files override the command line.
+- **Results**: the best settings are printed at the end. The models are saved in `models/`, so you can test the best one right away with `run_harp.py --mode test`. The details of every trial are in `ray_results/`.
+- **To continue a stopped search**, run the same command with `--search_name`, e.g., `--search_name trial_2026-12-28_21-09-09`. The names are the folders inside `ray_results/TopoName_pred_0_8sp/`.
+- If you run out of GPU memory, increase `--gpus_per_trial`.
 
 ### Working with Public Datasets (Abilene and GEANT):
 - Download `AbileneTM-all.tar` from this [link](https://www.cs.utexas.edu/~yzhang/research/AbileneTM/) and decompress it (twice) inside ``prepare_abilene`` folder.
@@ -132,3 +143,6 @@ Your datasets, results, and models stay in the usual folders on your machine. If
 | pred_type    | Label for predicted TM source                                          | Default: `esm`. |
 | num_workers  | Number of background processes that read snapshots during training and validation. | Default: 4. Testing reads all snapshots into memory at the start. |
 | seed         | Seed for the initial weights and the order of the training batches.    | Default: 0. |
+| num_hp_trials | `tune_harp.py`: number of hyperparameter settings to try.             | Default: 24. If the search space has `grid_search`, each of its values gets this many. If nothing in it is random, each combination runs once. |
+| gpus_per_trial | `tune_harp.py`: GPU share of each trial.                             | Default: 0.25 (4 trials per GPU). |
+| search_name  | `tune_harp.py`: name of a stopped search to continue.                  | Default: none (starts a new search). |

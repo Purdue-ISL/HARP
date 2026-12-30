@@ -1,5 +1,6 @@
 traffic_matrices/
 results/
+ray_results/
 models/
 topologies/
 pairs/

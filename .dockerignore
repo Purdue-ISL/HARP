@@ -3,6 +3,7 @@ HARP_*.pkl
 **/gurobi.lic
 traffic_matrices/
 results/
+ray_results/
 models/
 topologies/
 manifest/
@@ -28,3 +29,8 @@ prepare_abilene/
 !traffic_matrices/abilene/t1.pkl
 !traffic_matrices/esm_predictor.py
 !traffic_matrices/geant/t1.pkl
+search_spaces/
+!search_spaces/default.yaml
+!search_spaces/geant.yaml
+!search_spaces/abilene.yaml
+!search_spaces/kdl.yaml

@@ -3,112 +3,27 @@ import os
 
 cwd = os.getcwd()
 sys.path.append(cwd + "/utils")
-from utils.args_parser import parse_args
+from utils.args_parser import prepare_props
 from utils.build_dataset_within_cluster import DM_Dataset_within_Cluster
-from utils.training_utils import create_dataloaders, validate, loss_mlu, move_to_device, train
+from utils.misc import find_best_model, move_to_device
+from utils.training_utils import loss_mlu, train_harp
 
 import torch
-device = torch.device('cuda' if  torch.cuda.is_available() else 'cpu')
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from frameworks.harp_system import HARP
-import copy
 
-# Arguments that define HARP's architecture and its number of RAUs. They are saved with the weights, and testing
-# uses the saved values instead of the command-line ones. Only --num_for_loops, if given, is kept when testing.
-ARCH_KEYS = ["num_gnn_layers", "num_transformer_layers", "num_heads",
-             "num_mlp1_hidden_layers", "num_mlp2_hidden_layers", "dropout", "num_for_loops"]
-
-props = parse_args(sys.argv[1:])
-props.device = device
-props_geant = copy.deepcopy(props)
-model_path = f"models/HARP_{props.topo}_pred_{props.pred}_{props.num_paths_per_pair}sp.pkl"
-
-if props.dtype.lower() == "float32":
-    props.dtype = torch.float32
-elif props.dtype.lower() == "float16":
-    props.dtype = torch.bfloat16
-else:
-    print("Only float32 and float16 are allowed")
-    exit(1)
+device = torch.device('cuda' if  torch.cuda.is_available() else 'cpu')
+props = prepare_props(sys.argv[1:])
 
 
-# Retrieve batch size and number of epochs
-batch_size = props.batch_size
-n_epochs = props.epochs
-
-    
 if props.mode.lower() == "train":
-    os.makedirs("models", exist_ok=True)
-    torch.manual_seed(props.seed)
-    if props.num_for_loops is None:
-        props.num_for_loops = 3
-    # Instaniate HARP
-    model = HARP(props)
-    model = model.to(device=device)
-    optimizer = torch.optim.Adam(model.parameters(), lr=props.lr)
+    train_harp({}, props)
 
-    
-    if props.meta_learning:
-        print("Meta-Training HARP")
-        rau = 7
-        props_geant.topo = "geant"
-        props_geant.num_paths_per_pair = 8
-        props_geant.train_clusters = [0]
-        props_geant.train_start_indices = [0]
-        props_geant.train_end_indices = [6464]
-        props_geant.epochs = 10
-        props_geant.batch_size = 32
-        props_geant.dynamic = 0
-        props_geant.num_for_loops = rau
-        props_geant.device = device
-        props_geant.dtype = props.dtype
-        geant_optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-        geant_ds_list, geant_dl_list = create_dataloaders(props_geant, props_geant.batch_size, training = True, shuffle = True)
-        for i in range(props_geant.epochs):
-            train(model, props_geant, geant_ds_list, geant_dl_list, geant_optimizer, i, props_geant.epochs)
-        print("Meta-Training Done")
-
-
-    ds_list, dl_list = create_dataloaders(props, batch_size, training = True, shuffle = True)
-    val_ds_list, val_dl_list = create_dataloaders(props, batch_size, training = False, shuffle = False)
-    
-    
-    # Train harp for #n_epochs, and keep the model of the epoch with the best validation loss
-    best_val_loss = float("inf")
-    for epoch in range(n_epochs):
-        model.train()
-        train(model, props, ds_list, dl_list, optimizer, epoch, n_epochs)
-        # Iterate over validation clusters
-        model.eval()
-        val_cluster_losses = []
-        for i in range(len(val_ds_list)):
-            val_dataset = val_ds_list[i]
-            val_dl = val_dl_list[i]
-            val_dataset.edges_to_paths = val_dataset.edges_to_paths.to(device=props.device)
-            val_dataset.padded_edge_ids_per_path = val_dataset.padded_edge_ids_per_path.to(device=props.device)
-            move_to_device(val_dataset.edge_ids_dict_tensor, props.device)
-            move_to_device(val_dataset.original_pos_edge_ids_dict_tensor, props.device)
-            val_norm_mlu = validate(model, props, val_dataset, val_dl)
-            val_avg_loss = sum(val_norm_mlu)/len(val_norm_mlu)
-            val_cluster_losses.append(val_avg_loss)
-            print(f"Validation Avg loss: {round(val_avg_loss, 5)}")
-            
-            val_dataset.edges_to_paths = val_dataset.edges_to_paths.to(device="cpu")
-            val_dataset.padded_edge_ids_per_path = val_dataset.padded_edge_ids_per_path.to(device="cpu")
-            move_to_device(val_dataset.edge_ids_dict_tensor, "cpu")
-            move_to_device(val_dataset.original_pos_edge_ids_dict_tensor, "cpu")
-        
-        # Every cluster counts equally, whatever its number of snapshots
-        val_loss = sum(val_cluster_losses)/len(val_cluster_losses)
-        if val_loss < best_val_loss:
-            best_val_loss = val_loss
-            torch.save({"config": {key: getattr(props, key) for key in ARCH_KEYS}, "state_dict": model.state_dict()},
-                       model_path)
-            print(f"Saved the model of epoch {epoch+1}. Average over validation clusters: {round(val_loss, 5)}")
-        
 elif props.mode.lower() == "test": #test
+    model_path = find_best_model(props)
     cluster = props.test_cluster
+    print(f"Testing {model_path.split('/')[-1]} on cluster {cluster} of topology {props.topo} with failure_id {props.failure_id}")
     start = props.test_start_idx
     end = props.test_end_idx
     test_dataset = DM_Dataset_within_Cluster(props, cluster, start, end)
@@ -141,19 +56,11 @@ elif props.mode.lower() == "test": #test
                 tms = tms.to(device=device)
                 opt = opt.to(device=device)
                 
-                # If prediction is on, feed the predicted matrix
-                if props.pred:
-                    tms_pred = tms_pred.to(device=device)
-                    
-                    predicted = model(props, node_features, test_dataset.edge_index, capacities,
-                            test_dataset.padded_edge_ids_per_path,
-                            tms, tms_pred, test_dataset.edges_to_paths, test_dataset.edge_ids_dict_tensor, test_dataset.original_pos_edge_ids_dict_tensor)
-
-                # If prediction is off, feed the actual matrix as predicted matrix
-                else:
-                    predicted = model(props, node_features, test_dataset.edge_index, capacities,
-                            test_dataset.padded_edge_ids_per_path,
-                            tms, tms, test_dataset.edges_to_paths, test_dataset.edge_ids_dict_tensor, test_dataset.original_pos_edge_ids_dict_tensor)
+                # If prediction is on, feed the predicted matrix. Otherwise, feed the actual matrix as predicted matrix
+                tms_pred = tms_pred.to(device=device) if props.pred else tms
+                predicted = model(props, node_features, test_dataset.edge_index, capacities,
+                        test_dataset.padded_edge_ids_per_path, tms, tms_pred, test_dataset.edges_to_paths,
+                        test_dataset.edge_ids_dict_tensor, test_dataset.original_pos_edge_ids_dict_tensor)
                 
                 test_loss, test_loss_value = loss_mlu(predicted, opt)
                 test_losses.append(test_loss_value)
