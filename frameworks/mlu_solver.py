@@ -24,6 +24,7 @@ class MLUSolver:
 
         self.model = Model("MLU")
         self.model.setParam(GRB.Param.OutputFlag, 0)
+        self.model.setParam(GRB.Param.Threads, 4)
         traffic_on_tunnels = self.model.addMVar((num_pairs, num_paths_per_pair), lb=0.0, name="traffic_on_tunnels")
         self.mlu = self.model.addVar(lb=0.0, name="mlu")
         

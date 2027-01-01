@@ -5,7 +5,8 @@ Consecutive snapshots with the same nodes, pairs, and edges form a cluster and s
 Results go to results/<topo>/<K>sp/<cluster>/:
 - optimal_values.txt: one optimal MLU per line.
 - filenames.txt: the snapshot (topology, pairs, traffic matrix) of each line.
-With --failure_id, only optimal_values_failure_id_<id>.txt is written.
+- runtime.txt: Gurobi's runtime in seconds for each line.
+With --failure_id, only optimal_values_failure_id_<id>.txt and runtime_failure_id_<id>.txt are written.
 """
 import sys
 from pathlib import Path
@@ -35,18 +36,22 @@ class ClusterResults:
         if failure_id is None:
             self.optimal_values = open(folder / "optimal_values.txt", "w")
             self.filenames = open(folder / "filenames.txt", "w")
+            self.runtimes = open(folder / "runtime.txt", "w")
         else:
             self.optimal_values = open(folder / f"optimal_values_failure_id_{failure_id}.txt", "w")
             self.filenames = None
+            self.runtimes = open(folder / f"runtime_failure_id_{failure_id}.txt", "w")
 
-    def add(self, snapshot_files, mlu):
+    def add(self, snapshot_files, mlu, runtime):
         self.optimal_values.write(f"{round(mlu, 9)}\n")
+        self.runtimes.write(f"{runtime:.6f}\n")
         if self.filenames:
             self.filenames.write(",".join(snapshot_files) + "\n")
         self.count += 1
 
     def close(self):
         self.optimal_values.close()
+        self.runtimes.close()
         if self.filenames:
             self.filenames.close()
 
@@ -110,7 +115,7 @@ def main(args):
         
         mlu = solver.solve(snapshot.tm, snapshot.capacities.numpy().astype(np.float64))
         if mlu is not None and mlu >= MIN_MLU:
-            results.add(snapshot_files, mlu)
+            results.add(snapshot_files, mlu, solver.model.Runtime)
     results.close()
 
 
